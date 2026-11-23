@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xabarlar devori</title>
+<style>
+  :root {
+    --bg: #f5f3ee;
+    --card: #ffffff;
+    --text: #1f1d1a;
+    --muted: #77716a;
+    --border: #e3ded5;
+    --accent: #2f6f5e;
+    --accent-text: #ffffff;
+    --error: #b3261e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #161514;
+      --card: #211f1d;
+      --text: #ece8e1;
+      --muted: #9a938a;
+      --border: #34312d;
+      --accent: #5fb39b;
+      --accent-text: #0f1a17;
+      --error: #f2b8b5;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 640px; margin: 0 auto; padding: 40px 16px 64px; }
+  h1 { font-size: 1.8rem; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 24px; }
+  form {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    display: grid;
+    gap: 10px;
+  }
+  input, textarea {
+    width: 100%;
+    font: inherit;
+    color: inherit;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+  textarea { min-height: 96px; resize: vertical; }
+  input:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .count { color: var(--muted); font-size: 0.85rem; }
+  button {
+    font: inherit;
+    font-weight: 600;
+    background: var(--accent);
+    color: var(--accent-text);
+    border: 0;
+    border-radius: 8px;
+    padding: 10px 20px;
+    cursor: pointer;
+  }
+  button:disabled { opacity: 0.6; cursor: default; }
+  .error { color: var(--error); font-size: 0.9rem; min-height: 1.2em; margin: 0; }
+  h2 { font-size: 1.1rem; margin: 32px 0 12px; }
+  ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+  li {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 16px;
+  }
+  .meta { display: flex; justify-content: space-between; gap: 8px; font-size: 0.85rem; }
+  .name { font-weight: 600; }
+  .time { color: var(--muted); }
+  .text { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .empty { color: var(--muted); text-align: center; padding: 24px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Xabarlar devori</h1>
+  <p class="sub">Xabaringizni qoldiring — uni hamma ko'radi.</p>
+
+  <form id="form">
+    <input id="name" maxlength="40" placeholder="Ismingiz (ixtiyoriy)" autocomplete="name">
+    <textarea id="text" maxlength="1000" placeholder="Xabaringiz..." required></textarea>
+    <div class="row">
+      <span class="count" id="count">0 / 1000</span>
+      <button type="submit" id="send">Yuborish</button>
+    </div>
+    <p class="error" id="error" role="alert"></p>
+  </form>
+
+  <h2 id="heading">Xabarlar</h2>
+  <ul id="list"></ul>
+</main>
+
+<script>
+  const form = document.getElementById("form");
+  const nameEl = document.getElementById("name");
+  const textEl = document.getElementById("text");
+  const countEl = document.getElementById("count");
+  const sendBtn = document.getElementById("send");
+  const errorEl = document.getElementById("error");
+  const listEl = document.getElementById("list");
+  const headingEl = document.getElementById("heading");
+
+  try { nameEl.value = localStorage.getItem("name") || ""; } catch {}
+
+  textEl.addEventListener("input", () => {
+    countEl.textContent = textEl.value.length + " / 1000";
+  });
+
+  function formatTime(ms) {
+    return new Date(ms).toLocaleString("uz-UZ", {
+      day: "2-digit", month: "2-digit", year: "numeric",
+      hour: "2-digit", minute: "2-digit",
+    });
+  }
+
+  // Matn faqat textContent orqali qo'yiladi — HTML kiritib bo'lmaydi.
+  function render(messages) {
+    headingEl.textContent = "Xabarlar (" + messages.length + ")";
+    listEl.replaceChildren();
+    if (!messages.length) {
+      const li = document.createElement("li");
+      li.className = "empty";
+      li.textContent = "Hali xabar yo'q. Birinchi bo'ling!";
+      listEl.append(li);
+      return;
+    }
+    for (const m of messages) {
+      const li = document.createElement("li");
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      const name = document.createElement("span");
+      name.className = "name";
+      name.textContent = m.name;
+      const time = document.createElement("span");
+      time.className = "time";
+      time.textContent = formatTime(m.time);
+      meta.append(name, time);
+      const text = document.createElement("p");
+      text.className = "text";
+      text.textContent = m.text;
+      li.append(meta, text);
+      listEl.append(li);
+    }
+  }
+
+  async function load() {
+    try {
+      const res = await fetch("/api/messages");
+      if (res.ok) render(await res.json());
+    } catch {}
+  }
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    errorEl.textContent = "";
+    const text = textEl.value.trim();
+    if (!text) { errorEl.textContent = "Xabar bo'sh bo'lmasligi kerak."; return; }
+    sendBtn.disabled = true;
+    try {
+      const name = nameEl.value.trim();
+      try { localStorage.setItem("name", name); } catch {}
+      const res = await fetch("/api/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, text }),
+      });
+      const data = await res.json();
+      if (!res.ok) { errorEl.textContent = data.error || "Xatolik yuz berdi."; return; }
+      textEl.value = "";
+      countEl.textContent = "0 / 1000";
+      await load();
+    } catch {
+      errorEl.textContent = "Server bilan bog'lanib bo'lmadi.";
+    } finally {
+      sendBtn.disabled = false;
+    }
+  });
+
+  load();
+  setInterval(load, 5000); // yangi xabarlarni har 5 soniyada tekshiradi
+</script>
+</body>
+</html>
