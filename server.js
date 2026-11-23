@@ -11,7 +11,7 @@ const PAGE_FILE = path.join(__dirname, "index.html");
 const MAX_NAME = 40;
 const MAX_TEXT = 1000;
 const MAX_MESSAGES = 1000;
-const COOLDOWN_MS = 10 * 1000; // bir IP dan 10 soniyada bitta xabar
+const COOLDOWN_MS = 1000; // bir IP dan 1 soniyada bitta xabar
 
 let messages = [];
 try {
