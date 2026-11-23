@@ -35,14 +35,20 @@ function sendJson(res, status, body) {
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, "http://localhost");
+  // HEAD so'rovi GET kabi javob oladi, faqat tanasiz (Node tanani o'zi tashlab yuboradi)
+  const isRead = req.method === "GET" || req.method === "HEAD";
 
-  if (req.method === "GET" && url.pathname === "/") {
+  if (isRead && url.pathname === "/") {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    if (req.method === "HEAD") {
+      res.end();
+      return;
+    }
     fs.createReadStream(PAGE_FILE).pipe(res);
     return;
   }
 
-  if (req.method === "GET" && url.pathname === "/api/messages") {
+  if (isRead && url.pathname === "/api/messages") {
     sendJson(res, 200, messages);
     return;
   }
