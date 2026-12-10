@@ -83,6 +83,37 @@
   .time { color: var(--muted); }
   .text { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
   .empty { color: var(--muted); text-align: center; padding: 24px 0; }
+  .actions { display: flex; align-items: center; gap: 8px; }
+  .attach {
+    cursor: pointer;
+    color: var(--accent);
+    font-weight: 600;
+    border: 1px dashed var(--border);
+    border-radius: 8px;
+    padding: 9px 14px;
+  }
+  .attach:hover { background: var(--bg); }
+  .file-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.9rem;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  .file-row[hidden] { display: none; }
+  button.link { background: none; color: var(--accent); padding: 0; font-weight: 500; flex: none; }
+  .attachment { margin-top: 8px; }
+  .attachment img {
+    display: block;
+    max-width: 100%;
+    max-height: 320px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    margin-bottom: 6px;
+  }
+  .attachment a { color: var(--accent); overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
@@ -92,10 +123,18 @@
 
   <form id="form">
     <input id="name" maxlength="40" placeholder="Ismingiz (ixtiyoriy)" autocomplete="name">
-    <textarea id="text" maxlength="1000" placeholder="Xabaringiz..." required></textarea>
+    <textarea id="text" maxlength="1000" placeholder="Xabaringiz..."></textarea>
     <div class="row">
       <span class="count" id="count">0 / 1000</span>
-      <button type="submit" id="send">Yuborish</button>
+      <div class="actions">
+        <label class="attach" for="file">Fayl</label>
+        <button type="submit" id="send">Yuborish</button>
+      </div>
+    </div>
+    <input id="file" type="file" hidden accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,text/plain">
+    <div class="file-row" id="fileRow" hidden>
+      <span id="fileName"></span>
+      <button type="button" class="link" id="fileClear">Olib tashlash</button>
     </div>
     <p class="error" id="error" role="alert"></p>
   </form>
@@ -113,12 +152,76 @@
   const errorEl = document.getElementById("error");
   const listEl = document.getElementById("list");
   const headingEl = document.getElementById("heading");
+  const fileEl = document.getElementById("file");
+  const fileRow = document.getElementById("fileRow");
+  const fileNameEl = document.getElementById("fileName");
+  const fileClearEl = document.getElementById("fileClear");
+
+  const MAX_FILE = 2 * 1024 * 1024; // serverdagi chegara bilan bir xil
+  const ALLOWED_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", "text/plain"];
 
   try { nameEl.value = localStorage.getItem("name") || ""; } catch {}
 
   textEl.addEventListener("input", () => {
     countEl.textContent = textEl.value.length + " / 1000";
   });
+
+  function formatSize(bytes) {
+    if (bytes < 1024) return bytes + " B";
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+    return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+  }
+
+  function clearFile() {
+    fileEl.value = "";
+    fileNameEl.textContent = "";
+    fileRow.hidden = true;
+  }
+
+  fileEl.addEventListener("change", () => {
+    const f = fileEl.files[0];
+    errorEl.textContent = "";
+    if (!f) return clearFile();
+    if (!ALLOWED_TYPES.includes(f.type)) {
+      errorEl.textContent = "Bu fayl turi qo'llab-quvvatlanmaydi.";
+      return clearFile();
+    }
+    if (f.size > MAX_FILE) {
+      errorEl.textContent = "Fayl hajmi 2 MB dan oshmasligi kerak.";
+      return clearFile();
+    }
+    fileNameEl.textContent = "📎 " + f.name + " (" + formatSize(f.size) + ")";
+    fileRow.hidden = false;
+  });
+  fileClearEl.addEventListener("click", clearFile);
+
+  function readAsDataURL(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(file);
+    });
+  }
+
+  // Fayl nomi va manzili textContent/atributlar orqali qo'yiladi.
+  function renderFile(file) {
+    const wrap = document.createElement("div");
+    wrap.className = "attachment";
+    if (file.type.startsWith("image/")) {
+      const img = document.createElement("img");
+      img.src = file.url;
+      img.alt = file.name;
+      img.loading = "lazy";
+      wrap.append(img);
+    }
+    const a = document.createElement("a");
+    a.href = file.url;
+    a.download = file.name;
+    a.textContent = "📎 " + file.name + " (" + formatSize(file.size) + ")";
+    wrap.append(a);
+    return wrap;
+  }
 
   function formatTime(ms) {
     return new Date(ms).toLocaleString("uz-UZ", {
@@ -152,7 +255,9 @@
       const text = document.createElement("p");
       text.className = "text";
       text.textContent = m.text;
-      li.append(meta, text);
+      li.append(meta);
+      if (m.text) li.append(text);
+      if (m.file) li.append(renderFile(m.file));
       listEl.append(li);
     }
   }
@@ -168,20 +273,24 @@
     e.preventDefault();
     errorEl.textContent = "";
     const text = textEl.value.trim();
-    if (!text) { errorEl.textContent = "Xabar bo'sh bo'lmasligi kerak."; return; }
+    const file = fileEl.files[0];
+    if (!text && !file) { errorEl.textContent = "Xabar yoki fayl bo'lishi kerak."; return; }
     sendBtn.disabled = true;
     try {
       const name = nameEl.value.trim();
       try { localStorage.setItem("name", name); } catch {}
+      const payload = { name, text };
+      if (file) payload.file = { name: file.name, data: await readAsDataURL(file) };
       const res = await fetch("/api/messages", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, text }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (!res.ok) { errorEl.textContent = data.error || "Xatolik yuz berdi."; return; }
       textEl.value = "";
       countEl.textContent = "0 / 1000";
+      clearFile();
       await load();
     } catch {
       errorEl.textContent = "Server bilan bog'lanib bo'lmadi.";
