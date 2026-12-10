@@ -16,20 +16,8 @@ const UPLOAD_DIR = path.join(__dirname, "uploads");
 const MAX_FILE = 2 * 1024 * 1024; // bitta fayl: 2 MB
 const MAX_BODY = 4 * 1024 * 1024; // so'rov tanasi (fayl base64 bo'lib yuboriladi)
 
-// Ruxsat etilgan fayl turlari. magic — fayl boshidagi baytlar turga mos kelishini tekshiradi.
-const FILE_TYPES = {
-  "image/png": { ext: ".png", magic: (b) => b.subarray(0, 8).toString("hex") === "89504e470d0a1a0a" },
-  "image/jpeg": { ext: ".jpg", magic: (b) => b.subarray(0, 3).toString("hex") === "ffd8ff" },
-  "image/gif": { ext: ".gif", magic: (b) => b.subarray(0, 4).toString("ascii") === "GIF8" },
-  "image/webp": {
-    ext: ".webp",
-    magic: (b) => b.subarray(0, 4).toString("ascii") === "RIFF" && b.subarray(8, 12).toString("ascii") === "WEBP",
-  },
-  "application/pdf": { ext: ".pdf", magic: (b) => b.subarray(0, 4).toString("ascii") === "%PDF" },
-  "text/plain": { ext: ".txt", magic: () => true },
-};
-const MIME_BY_EXT = Object.fromEntries(Object.entries(FILE_TYPES).map(([mime, t]) => [t.ext, mime]));
-// Faqat rasmlar brauzerda ko'rsatiladi; qolgani yuklab olinadi (XSS oldini olish uchun).
+// Istalgan tur qabul qilinadi. Faqat rasmlar brauzerda ko'rsatiladi; qolgan barcha fayllar
+// yuklab olinadi (HTML/SVG kabi fayllar sayt domenida ishlamasligi uchun).
 const INLINE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
@@ -62,22 +50,21 @@ function sendJson(res, status, body) {
 
 // Mijoz yuborgan data: URL dan faylni tekshirib, diskka yozadi.
 function parseFile(file) {
-  const m = /^data:([\w.+-]+\/[\w.+-]+);base64,([A-Za-z0-9+/]+=*)$/.exec(String(file.data || ""));
+  const m = /^data:([^;,]*)(?:;[^,]*)?;base64,([A-Za-z0-9+/]+=*)$/.exec(String(file.data || ""));
   if (!m) return { error: "Fayl noto'g'ri formatda." };
-  const mime = m[1];
-  const type = FILE_TYPES[mime];
-  if (!type) return { error: "Bu fayl turi qo'llab-quvvatlanmaydi." };
   const buf = Buffer.from(m[2], "base64");
   if (!buf.length) return { error: "Fayl bo'sh." };
   if (buf.length > MAX_FILE) return { error: "Fayl hajmi 2 MB dan oshmasligi kerak." };
-  if (!type.magic(buf)) return { error: "Fayl mazmuni turiga mos kelmaydi." };
+  const type =
+    m[1].length <= 100 && /^[\w.+-]+\/[\w.+-]+$/.test(m[1]) ? m[1].toLowerCase() : "application/octet-stream";
 
   // Diskdagi nom tasodifiy; foydalanuvchi bergan nom faqat ko'rsatish uchun saqlanadi.
-  const id = crypto.randomUUID() + type.ext;
-  fs.writeFileSync(path.join(UPLOAD_DIR, id), buf);
   const original =
     path.basename(String(file.name || "")).replace(/[\x00-\x1f"\\]/g, "").trim().slice(0, 100) || "fayl";
-  return { attachment: { url: "/uploads/" + id, name: original, type: mime, size: buf.length } };
+  const ext = path.extname(original).toLowerCase();
+  const id = crypto.randomUUID() + (/^\.[a-z0-9]{1,10}$/.test(ext) ? ext : "");
+  fs.writeFileSync(path.join(UPLOAD_DIR, id), buf);
+  return { attachment: { url: "/uploads/" + id, name: original, type, size: buf.length } };
 }
 
 const server = http.createServer((req, res) => {
@@ -101,21 +88,22 @@ const server = http.createServer((req, res) => {
   }
 
   if (isRead && url.pathname.startsWith("/uploads/")) {
-    const fname = path.basename(url.pathname);
-    const mime = MIME_BY_EXT[path.extname(fname)];
-    if (!mime || !/^[0-9a-f-]{36}\.[a-z]+$/.test(fname)) {
+    // Faqat xabarga biriktirilgan fayllar beriladi.
+    const entry = messages.find((m) => m.file && m.file.url === url.pathname);
+    if (!entry) {
       sendJson(res, 404, { error: "Topilmadi" });
       return;
     }
-    const stream = fs.createReadStream(path.join(UPLOAD_DIR, fname));
+    const { type, name } = entry.file;
+    const stream = fs.createReadStream(path.join(UPLOAD_DIR, path.basename(entry.file.url)));
     stream.once("error", () => {
       if (!res.headersSent) sendJson(res, 404, { error: "Topilmadi" });
       else res.destroy();
     });
     stream.once("open", () => {
       res.writeHead(200, {
-        "Content-Type": mime,
-        "Content-Disposition": INLINE_TYPES.has(mime) ? "inline" : "attachment",
+        "Content-Type": type,
+        "Content-Disposition": `${INLINE_TYPES.has(type) ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(name)}`,
         "X-Content-Type-Options": "nosniff",
         "Cache-Control": "public, max-age=31536000, immutable",
       });

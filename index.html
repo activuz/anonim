@@ -131,7 +131,7 @@
         <button type="submit" id="send">Yuborish</button>
       </div>
     </div>
-    <input id="file" type="file" hidden accept="image/png,image/jpeg,image/gif,image/webp,application/pdf,text/plain">
+    <input id="file" type="file" hidden>
     <div class="file-row" id="fileRow" hidden>
       <span id="fileName"></span>
       <button type="button" class="link" id="fileClear">Olib tashlash</button>
@@ -158,7 +158,6 @@
   const fileClearEl = document.getElementById("fileClear");
 
   const MAX_FILE = 2 * 1024 * 1024; // serverdagi chegara bilan bir xil
-  const ALLOWED_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf", "text/plain"];
 
   try { nameEl.value = localStorage.getItem("name") || ""; } catch {}
 
@@ -182,10 +181,6 @@
     const f = fileEl.files[0];
     errorEl.textContent = "";
     if (!f) return clearFile();
-    if (!ALLOWED_TYPES.includes(f.type)) {
-      errorEl.textContent = "Bu fayl turi qo'llab-quvvatlanmaydi.";
-      return clearFile();
-    }
     if (f.size > MAX_FILE) {
       errorEl.textContent = "Fayl hajmi 2 MB dan oshmasligi kerak.";
       return clearFile();
