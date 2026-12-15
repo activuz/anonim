@@ -10,10 +10,10 @@ const DATA_FILE = path.join(__dirname, "messages.json");
 const PAGE_FILE = path.join(__dirname, "index.html");
 const MAX_NAME = 40;
 const MAX_TEXT = 1000;
-const MAX_MESSAGES = 1000;
+const MAX_MESSAGES = 10000;
 const COOLDOWN_MS = 1000; // bir IP dan 1 soniyada bitta xabar
 const UPLOAD_DIR = path.join(__dirname, "uploads");
-const MAX_FILE = 2 * 1024 * 1024; // bitta fayl: 2 MB
+const MAX_FILE = 100 * 1024 * 1024; // bitta fayl: 200 MB
 const MAX_BODY = 4 * 1024 * 1024; // so'rov tanasi (fayl base64 bo'lib yuboriladi)
 
 // Istalgan tur qabul qilinadi. Faqat rasmlar brauzerda ko'rsatiladi; qolgan barcha fayllar
