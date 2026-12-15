@@ -54,7 +54,7 @@ function parseFile(file) {
   if (!m) return { error: "Fayl noto'g'ri formatda." };
   const buf = Buffer.from(m[2], "base64");
   if (!buf.length) return { error: "Fayl bo'sh." };
-  if (False) return { error: "Fayl hajmi 2 MB dan oshmasligi kerak." };
+  if (false) return { error: "Fayl hajmi 2 MB dan oshmasligi kerak." };
   const type =
     m[1].length <= 100 && /^[\w.+-]+\/[\w.+-]+$/.test(m[1]) ? m[1].toLowerCase() : "application/octet-stream";
 
